@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tgsessionconv"
+version = "1.1.0"
+description = "Self-contained, bidirectional Telegram session converter (Pyrogram/Kurigram, Telethon, Telegram Desktop tdata, Telegram-iOS), reverse-engineered from official client sources."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+# No required dependencies at all: pure-stdlib (hashlib for PBKDF2/SHA/MD5,
+# built-in AES-IGE/CBC and a pure-Python SQLCipher-4 for iOS databases).
+# `cryptography` is an optional fast AES backend; `sqlcipher3` is an optional
+# alternative SQLCipher backend (the built-in pure-Python one is the default).
+dependencies = []
+
+[project.optional-dependencies]
+fast = ["cryptography>=3.4"]
+ios = ["sqlcipher3"]  # optional alternative backend; not required
+test = ["pytest"]
+
+[project.scripts]
+tgsessionconv = "tgsessionconv.cli:main"
+
+[tool.setuptools]
+packages = ["tgsessionconv"]

@@ -1,0 +1,31 @@
+# ---- Secrets: real session data (contain MTProto auth keys = full account access) ----
+*.session
+*.session-journal
+telegram-data.zip
+# any Telegram-iOS session container, anywhere
+telegram-data/
+telegram-data-*/
+test-ios-session/saved-sessions/
+# Pyrogram/Telethon string-session dumps
+session.txt
+
+# ---- Copyrighted / large binaries ----
+*.ipa
+*.app/
+SessionConverterApp/SessionConverter.app/
+
+# ---- Build artifacts / envs ----
+.venv/
+venv/
+__pycache__/
+*.pyc
+out/
+out-ios/
+out-grafted/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# ---- macOS ----
+.DS_Store

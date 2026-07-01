@@ -1,0 +1,2 @@
+# Optional fast AES backend. The converter also runs with zero dependencies.
+cryptography>=3.4  ; extra == 'fast'
