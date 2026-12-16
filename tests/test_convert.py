@@ -173,38 +173,109 @@ def test_telethon_roundtrips():
         assert back.auth_key == ak and back.dc_id == 4
 
 
+# exported by real mtcute 0.32 (writeStringSession): dc 4 + separate media dc,
+# user 6123456789, auth key = bytes(range(256)).
+MTCUTE_REFERENCE_STRING = (
+    "AwUAAAAXAgQADjE0OS4xNTQuMTY3LjkxALsBAAAXAgQCDzE0OS4xNTQuMTY0LjI1MLsBAAAVifxs"
+    "AQAAADeXebz-AAEAAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKiss"
+    "LS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2Rl"
+    "ZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn-AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2e"
+    "n6ChoqOkpaanqKmqq6ytrq-wsbKztLW2t7i5uru8vb6_wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX"
+    "2Nna29zd3t_g4eLj5OXm5-jp6uvs7e7v8PHy8_T19vf4-fr7_P3-_w"
+)
+
+
+def test_mtcute_roundtrips():
+    from tgsessionconv import formats, mtcute_session as m
+    s = m.from_string(MTCUTE_REFERENCE_STRING)
+    assert s.dc_id == 4 and s.user_id == 6123456789 and s.is_bot is False
+    assert s.auth_key == bytes(range(256)) and s.test_mode is False
+    assert formats.detect(MTCUTE_REFERENCE_STRING) == "mtcute-string"
+
+    for src in (
+        TelegramSession(dc_id=5, auth_key=os.urandom(256), user_id=5123456789, is_bot=True),
+        TelegramSession(dc_id=2, auth_key=os.urandom(256), test_mode=True),
+    ):
+        back = m.from_string(m.to_string(src))
+        assert (back.dc_id, back.auth_key, back.user_id, back.is_bot, back.test_mode) == \
+            (src.dc_id, src.auth_key, src.user_id, src.is_bot, src.test_mode)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "client.session")
+            m.to_sqlite_file(src, p)
+            assert formats.detect(p) == "mtcute"
+            back = m.from_sqlite_file(p)
+            assert (back.dc_id, back.auth_key, back.user_id, back.is_bot, back.test_mode) == \
+                (src.dc_id, src.auth_key, src.user_id, src.is_bot, src.test_mode)
+
+    # a pyrogram string for dc 3 also starts with byte 0x03 and must not be taken for mtcute
+    pyro = make_string_session(3, os.urandom(256), 777)
+    assert formats.detect(pyro) == "pyrogram-string"
+
+
 def test_all_pairwise_conversions():
     from tgsessionconv import formats
     ak = os.urandom(256)
     base = TelegramSession(dc_id=2, auth_key=ak, user_id=777, api_id=42)
     with tempfile.TemporaryDirectory() as d:
-        sources = {}
-        formats.write("pyrogram", base, os.path.join(d, "p.session"))
-        sources["pyrogram"] = os.path.join(d, "p.session")
-        formats.write("telethon", base, os.path.join(d, "t.session"))
-        sources["telethon"] = os.path.join(d, "t.session")
-        formats.write("pyrogram-string", base, os.path.join(d, "p.txt"))
-        sources["pyrogram-string"] = os.path.join(d, "p.txt")
-        formats.write("telethon-string", base, os.path.join(d, "t.txt"))
-        sources["telethon-string"] = os.path.join(d, "t.txt")
-        formats.write("tdata", base, os.path.join(d, "td"))
-        sources["tdata"] = os.path.join(d, "td")
+        for sf in formats.ALL_FORMATS:
+            sp = os.path.join(d, sf)
+            formats.write(sf, base, sp)
+            assert formats.detect(sp) == sf
+            for tf in formats.ALL_FORMATS:
+                dest = os.path.join(d, sf + "-to-" + tf)
+                formats.convert(sp, dest, to_fmt=tf)
+                assert formats.detect(dest) == tf, (sf, tf)
+                back = formats.read_auto(dest)
+                assert (back.auth_key, back.dc_id) == (ak, 2), (sf, tf)
+                if not (sf.startswith("telethon") or tf.startswith("telethon")):
+                    assert back.user_id == base.user_id, (sf, tf)
 
-        for sf, sp in sources.items():
-            assert formats.detect(sp) == sf, (sp, formats.detect(sp))
 
-        targets = ["pyrogram", "pyrogram-string", "telethon", "telethon-string", "tdata"]
-        for sf, sp in sources.items():
-            for tf in targets:
-                out = tempfile.mkdtemp()
-                dest = out if tf == "tdata" else os.path.join(out, "out")
-                res = formats.convert(sp, dest, to_fmt=tf)
-                if tf == "tdata":
-                    back = formats.read("tdata", dest)
-                else:
-                    back = formats.read(tf, res["path"])
-                assert back.auth_key == ak, "%s->%s" % (sf, tf)
-                assert back.dc_id == 2, "%s->%s" % (sf, tf)
+def test_atomic_session_outputs():
+    from unittest.mock import patch
+    from tgsessionconv import formats
+    session = TelegramSession(dc_id=2, auth_key=os.urandom(256), user_id=777)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "existing.session")
+        for fmt in formats.FILE_FORMATS + formats.STRING_FORMATS:
+            with open(path, "wb") as f:
+                f.write(b"original")
+            failures = ["os.replace"]
+            if fmt in formats.FILE_FORMATS:
+                failures.append("sqlite3.connect")
+            for failure in failures:
+                with patch(failure, side_effect=OSError("write failed")):
+                    try:
+                        formats.write(fmt, session, path)
+                    except OSError:
+                        pass
+                    else:
+                        raise AssertionError("write unexpectedly succeeded")
+                with open(path, "rb") as f:
+                    assert f.read() == b"original"
+                assert os.listdir(d) == ["existing.session"]
+            formats.write(fmt, session, path)
+            assert formats.read_auto(path).auth_key == session.auth_key
+
+
+def test_sqlite_sidecar_blocks_replacement():
+    from tgsessionconv import formats
+    session = TelegramSession(dc_id=2, auth_key=os.urandom(256))
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "existing.session")
+        formats.write("mtcute", session, path)
+        with open(path, "rb") as f:
+            original = f.read()
+        with open(path + "-wal", "wb") as f:
+            f.write(b"pending")
+        try:
+            formats.write("mtcute", session, path)
+        except OSError as exc:
+            assert "sidecar" in str(exc)
+        else:
+            raise AssertionError("database with WAL was overwritten")
+        with open(path, "rb") as f:
+            assert f.read() == original
 
 
 def test_auth_key_id_matches_known():
@@ -334,6 +405,10 @@ def test_standalone_atomic_state_file():
         assert formats.detect(standalone) == "ios"
         back = formats.read_auto(standalone)
         assert back.auth_key == ak and back.dc_id == 2 and back.user_id == 123456
+        for fmt in ("mtcute", "mtcute-string"):
+            dest = os.path.join(d, fmt)
+            formats.convert(standalone, dest, to_fmt=fmt)
+            assert formats.read_auto(dest).auth_key == ak
         with open(standalone) as f:
             state = json.load(f)
         state["records"] = {state["currentRecordId"]: state["records"][0]}

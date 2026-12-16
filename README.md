@@ -1,18 +1,19 @@
 # convertorsessions
 
 Конвертор сессий Telegram, написанный **с нуля**: переносит авторизацию между
-форматами **Pyrogram / Kurigram**, **Telethon**, **Telegram Desktop (`tdata`)** и
+форматами **Pyrogram / Kurigram**, **Telethon**, **mtcute**, **Telegram Desktop (`tdata`)** и
 **Telegram‑iOS** — в любом направлении. Плюс нативное macOS‑приложение, которое в
 один клик конвертирует сессию и запускает её в iOS Simulator.
 
 Все форматы восстановлены прямым реверс‑инжинирингом исходников официальных
-клиентов (tdesktop, Telegram‑iOS, Pyrogram/Kurigram, Telethon), **без** заимствования
+клиентов (tdesktop, Telegram‑iOS, Pyrogram/Kurigram, Telethon, mtcute), **без** заимствования
 готовых конверторов. Ядро — **без сторонних зависимостей**: только стандартная
 библиотека Python (встроены AES‑IGE, AES‑CBC и полноценный SQLCipher v4 для баз iOS).
 
 ```
                 ┌─ Pyrogram (.session / string)
                 ├─ Telethon (.session / string)      ←  любой формат
+                ├─ mtcute (.session / string)
   convertor ────┤                                        в любой
                 ├─ Telegram Desktop (tdata/)
                 └─ Telegram-iOS (account container)
@@ -20,8 +21,9 @@
 
 ## Возможности
 
-- **Двусторонняя конвертация** любого формата в любой (матрица 6×6, автоопределение входа).
-- Форматы: `pyrogram`, `pyrogram-string`, `telethon`, `telethon-string`, `tdata`, `ios`.
+- **Двусторонняя конвертация** любого формата в любой (матрица 8×8, автоопределение входа).
+- Форматы: `pyrogram`, `pyrogram-string`, `telethon`, `telethon-string`, `mtcute`,
+  `mtcute-string`, `tdata`, `ios`.
 - **Zero‑dependency** ядро (опционально `cryptography` для скорости AES).
 - **iOS**: собирает валидный контейнер `telegram-data` (postbox + `accounts-metadata`
   + `backupData`), проверенный на реальной сборке Telegram‑iOS.
@@ -35,11 +37,22 @@ python3 -m tgsessionconv inspect  account.session                 # показа
 python3 -m tgsessionconv convert  account.session ./out --to tdata
 python3 -m tgsessionconv convert  account.session ./ios  --to ios --user-id 12345
 python3 -m tgsessionconv convert  ./tdata  out.txt --to telethon-string
+python3 -m tgsessionconv convert  account.session client.session --to mtcute
 ```
 
 Флаги: `--from` (по умолчанию `auto`), `--passcode`/`--out-passcode` (tdata),
 `--api-id` (pyrogram), `--user-id` (Telethon‑сессии не содержат user_id),
 `--template <telegram-data>` (graft для iOS), `--encrypt-postbox`.
+
+При конвертации переносится основной ключ авторизации и номер дата-центра.
+В mtcute нет `api_id` Pyrogram. При экспорте в Pyrogram его можно указать через
+`--api-id`. Если исходная сессия не содержит ID пользователя, передайте
+`--user-id`, когда этот ID нужен целевому клиенту.
+
+Перед перезаписью закройте клиент, который использует файл сессии.
+Конвертор заменяет SQLite-файл или текстовую сессию только после успешной
+записи временного файла. Если рядом с файлом остался журнал SQLite,
+конвертор остановится, чтобы сохранить данные.
 
 Зависимостей нет. Для скорости AES: `pip install -e ".[fast]"`.
 
@@ -72,7 +85,7 @@ Device‑`.ipa` в симуляторе не запускается — нужн
 
 ## Как устроены форматы
 
-Подробная побайтовая документация всех форматов (Pyrogram/Telethon SQLite и string,
+Подробная побайтовая документация всех форматов (Pyrogram/Telethon/mtcute SQLite и string,
 контейнер tdesktop `TDF$` + AES‑IGE, Telegram‑iOS postbox/PostboxEncoder/NSKeyedArchiver/
 SQLCipher/`backupData`) — в [docs/FORMATS.md](docs/FORMATS.md).
 
@@ -86,6 +99,7 @@ tgsessionconv/          Python-пакет конвертора
   crypto.py             prepareAES_oldmtp, EncryptLocal/DecryptLocal, CreateLocalKey
   qt.py / tdf.py        QDataStream + контейнер TDF$ (tdesktop)
   pyrogram_session.py / telethon_session.py   чтение/запись Pyrogram и Telethon
+  mtcute_session.py     чтение/запись mtcute (sqlite-хранилище + строка)
   tdata.py              Telegram Desktop tdata
   nskeyedarchiver.py    NSKeyedArchiver (сверен с Foundation)
   postbox.py            PostboxEncoder + murMurHashString32 (сверен с C)
@@ -109,5 +123,5 @@ test-ios-session/       гайды и скрипты по тесту в iOS Simu
 ## Дисклеймер
 
 Содержит факты форматов, восстановленные из открытых исходников Telegram Desktop,
-Telegram‑iOS, Pyrogram/Kurigram и Telethon; чужой код не копировался дословно.
+Telegram‑iOS, Pyrogram/Kurigram, Telethon и mtcute; чужой код не копировался дословно.
 Логотип/бинарь Telegram не входят в репозиторий.
