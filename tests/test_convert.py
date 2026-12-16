@@ -320,6 +320,27 @@ def test_ios_encrypted_postbox_option():
         assert back2.auth_key == ak and back2.dc_id == 5
 
 
+def test_standalone_atomic_state_file():
+    import shutil
+    from tgsessionconv import formats
+    from tgsessionconv import ios_postbox as ip
+    ak = os.urandom(256)
+    s = TelegramSession(dc_id=2, auth_key=ak, user_id=123456)
+    with tempfile.TemporaryDirectory() as d:
+        manifest = ip.write_ios(s, os.path.join(d, "ios"))
+        standalone = os.path.join(d, "atomic-state")
+        shutil.copyfile(manifest["atomic_state"], standalone)
+        assert formats.detect(standalone) == "ios"
+        back = formats.read_auto(standalone)
+        assert back.auth_key == ak and back.dc_id == 2 and back.user_id == 123456
+        # invalid string sessions fail with a clear message
+        try:
+            pyrogram_session.from_string("AAAA")
+            raise AssertionError("invalid string accepted")
+        except ValueError as e:
+            assert "Pyrogram string session" in str(e)
+
+
 def test_sqlcipher_lite_matches_real_engine():
     # Cross-check the pure-Python writer against a real 'sqlcipher' CLI when one
     # is available (set $TGSESSIONCONV_SQLCIPHER). Skipped otherwise.
