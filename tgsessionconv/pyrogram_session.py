@@ -32,16 +32,25 @@ SESSION_STRING_SIZE_64 = 356
 
 def from_string(session_string: str) -> TelegramSession:
     session_string = session_string.strip()
-    raw = base64.urlsafe_b64decode(
-        session_string + "=" * (-len(session_string) % 4)
-    )
-
-    if len(session_string) in (SESSION_STRING_SIZE, SESSION_STRING_SIZE_64):
-        fmt = (
-            OLD_SESSION_STRING_FORMAT
-            if len(session_string) == SESSION_STRING_SIZE
-            else OLD_SESSION_STRING_FORMAT_64
+    try:
+        raw = base64.b64decode(
+            session_string + "=" * (-len(session_string) % 4),
+            altchars=b"-_", validate=True,
         )
+    except ValueError as exc:
+        raise ValueError("not a valid Pyrogram string session (invalid base64)") from exc
+
+    fmt = {
+        SESSION_STRING_SIZE: OLD_SESSION_STRING_FORMAT,
+        SESSION_STRING_SIZE_64: OLD_SESSION_STRING_FORMAT_64,
+    }.get(len(session_string), SESSION_STRING_FORMAT)
+    expected = struct.calcsize(fmt)
+    if len(raw) != expected:
+        raise ValueError(
+            "not a valid Pyrogram string session (decoded %d bytes, expected %d)"
+            % (len(raw), expected)
+        )
+    if fmt != SESSION_STRING_FORMAT:
         dc_id, test_mode, auth_key, user_id, is_bot = struct.unpack(fmt, raw)
         return TelegramSession(
             dc_id=dc_id,

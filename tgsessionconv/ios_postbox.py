@@ -344,16 +344,29 @@ def read_backup_data(root: str):
     """Read the account's ``AccountBackupData`` from ``accounts-metadata/
     atomic-state`` — the device-independent auth material. Returns a dict or
     ``None``. This is how Telegram-iOS itself carries an account between
-    installs, so it is the most reliable thing to read."""
-    atomic_path = os.path.join(root, "accounts-metadata", "atomic-state")
+    installs, so it is the most reliable thing to read.
+
+    ``root`` may also be the path to an ``atomic-state`` file itself."""
+    if os.path.isfile(root):
+        atomic_path = root
+    else:
+        atomic_path = os.path.join(root, "accounts-metadata", "atomic-state")
     if not os.path.exists(atomic_path):
         return None
     with open(atomic_path) as f:
         atomic = json.load(f)
-    records = atomic.get("records") or []
+    return _backup_from_atomic(atomic)
+
+
+def _backup_from_atomic(atomic):
+    if not isinstance(atomic, dict):
+        raise ValueError("invalid atomic-state object")
+    records = atomic.get("records", [])
     if isinstance(records, dict):
         records = list(records.values())
-    current = str(atomic.get("currentRecordId") or "")
+    if not isinstance(records, list) or not all(isinstance(r, dict) for r in records):
+        raise ValueError("invalid atomic-state records")
+    current = str(atomic.get("currentRecordId", ""))
     chosen = None
     for rec in records:
         if str(rec.get("id")) == current:
@@ -362,21 +375,32 @@ def read_backup_data(root: str):
     chosen = chosen or (records[0] if records else None)
     if not chosen:
         return None
-    for attr in chosen.get("attributes", []):
+    attributes = chosen.get("attributes", [])
+    if not isinstance(attributes, list):
+        raise ValueError("invalid atomic-state attributes")
+    for attr in attributes:
         if isinstance(attr, dict) and "backupData" in attr:
             import base64
-            raw = base64.b64decode(attr["backupData"]["data"])
-            return json.loads(raw)
+            backup = attr["backupData"]
+            if not isinstance(backup, dict) or not isinstance(backup.get("data"), str):
+                raise ValueError("invalid atomic-state backupData.data")
+            data = json.loads(base64.b64decode(backup["data"], validate=True))
+            if not isinstance(data, dict):
+                raise ValueError("invalid atomic-state backupData payload")
+            return data
     return None
 
 
 def _session_from_backup(bd: dict) -> TelegramSession:
     import base64
-    auth_key = base64.b64decode(bd["masterDatacenterKey"])
-    dc_id = int(bd["masterDatacenterId"])
-    user_id = None
-    if "peerId" in bd:
-        _, user_id = peer_id_to_user_id(int(bd["peerId"]))
+    try:
+        auth_key = base64.b64decode(bd["masterDatacenterKey"], validate=True)
+        dc_id = int(bd["masterDatacenterId"])
+        user_id = None
+        if "peerId" in bd:
+            _, user_id = peer_id_to_user_id(int(bd["peerId"]))
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("invalid account fields in atomic-state backupData") from exc
     return TelegramSession(dc_id=dc_id, auth_key=auth_key, user_id=user_id)
 
 
@@ -403,6 +427,8 @@ def read_ios(root: str, *, tempkey: bytes = None) -> TelegramSession:
     bd = read_backup_data(root)
     if bd and bd.get("masterDatacenterKey"):
         return _session_from_backup(bd)
+    if os.path.isfile(root):
+        raise ValueError("no backupData auth key in atomic-state file %r" % root)
 
     # 2) Fallback: read the auth key from the account postbox keychain.
     account_dir = _find_account_dir(root)
