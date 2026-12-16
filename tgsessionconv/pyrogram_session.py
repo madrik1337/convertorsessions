@@ -51,6 +51,12 @@ def from_string(session_string: str) -> TelegramSession:
             is_bot=bool(is_bot),
         )
 
+    expected = struct.calcsize(SESSION_STRING_FORMAT)
+    if len(raw) != expected:
+        raise ValueError(
+            "not a valid Pyrogram string session (decoded %d bytes, expected %d)"
+            % (len(raw), expected)
+        )
     dc_id, api_id, test_mode, auth_key, user_id, is_bot = struct.unpack(
         SESSION_STRING_FORMAT, raw
     )

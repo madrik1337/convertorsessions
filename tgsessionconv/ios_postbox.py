@@ -344,8 +344,13 @@ def read_backup_data(root: str):
     """Read the account's ``AccountBackupData`` from ``accounts-metadata/
     atomic-state`` — the device-independent auth material. Returns a dict or
     ``None``. This is how Telegram-iOS itself carries an account between
-    installs, so it is the most reliable thing to read."""
-    atomic_path = os.path.join(root, "accounts-metadata", "atomic-state")
+    installs, so it is the most reliable thing to read.
+
+    ``root`` may also be the path to an ``atomic-state`` file itself."""
+    if os.path.isfile(root):
+        atomic_path = root
+    else:
+        atomic_path = os.path.join(root, "accounts-metadata", "atomic-state")
     if not os.path.exists(atomic_path):
         return None
     with open(atomic_path) as f:
@@ -403,6 +408,8 @@ def read_ios(root: str, *, tempkey: bytes = None) -> TelegramSession:
     bd = read_backup_data(root)
     if bd and bd.get("masterDatacenterKey"):
         return _session_from_backup(bd)
+    if os.path.isfile(root):
+        raise ValueError("no backupData auth key in atomic-state file %r" % root)
 
     # 2) Fallback: read the auth key from the account postbox keychain.
     account_dir = _find_account_dir(root)
