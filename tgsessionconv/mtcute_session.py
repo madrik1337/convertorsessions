@@ -31,6 +31,7 @@ import os
 import sqlite3
 import struct
 
+from .atomic_output import atomic_sqlite
 from .model import TelegramSession
 
 STRING_VERSION = 3
@@ -220,10 +221,7 @@ insert into mtcute_migrations (repo, version) values ('kv', 1), ('auth_keys', 1)
 
 
 def to_sqlite_file(session: TelegramSession, path: str) -> str:
-    if os.path.exists(path):
-        os.remove(path)
-    conn = sqlite3.connect(path)
-    try:
+    with atomic_sqlite(path) as conn:
         conn.executescript(SCHEMA)
         conn.execute("INSERT INTO auth_keys (dc, key) VALUES (?, ?)",
                      (session.dc_id, session.auth_key))
@@ -232,7 +230,4 @@ def to_sqlite_file(session: TelegramSession, path: str) -> str:
         if session.user_id:
             user = struct.pack("<iiq", 1, 1 if session.is_bot else 0, session.user_id)
             conn.execute("INSERT INTO key_value (key, value) VALUES ('current_user', ?)", (user,))
-        conn.commit()
-    finally:
-        conn.close()
     return path

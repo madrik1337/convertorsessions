@@ -44,6 +44,16 @@ python3 -m tgsessionconv convert  account.session client.session --to mtcute
 `--api-id` (pyrogram), `--user-id` (Telethon‑сессии не содержат user_id),
 `--template <telegram-data>` (graft для iOS), `--encrypt-postbox`.
 
+При конвертации переносится основной ключ авторизации и номер дата-центра.
+В mtcute нет `api_id` Pyrogram. При экспорте в Pyrogram его можно указать через
+`--api-id`. Если исходная сессия не содержит ID пользователя, передайте
+`--user-id`, когда этот ID нужен целевому клиенту.
+
+Перед перезаписью закройте клиент, который использует файл сессии.
+Конвертор заменяет SQLite-файл или текстовую сессию только после успешной
+записи временного файла. Если рядом с файлом остался журнал SQLite,
+конвертор остановится, чтобы сохранить данные.
+
 Зависимостей нет. Для скорости AES: `pip install -e ".[fast]"`.
 
 ## GUI — SessionConverter.app
@@ -109,6 +119,11 @@ test-ios-session/       гайды и скрипты по тесту в iOS Simu
 **MTProto auth‑ключи = полный доступ к аккаунту** и **исключены** из репозитория
 (`.gitignore`). Не коммить реальные ключи. Используй инструмент только со своими
 аккаунтами или теми, на доступ к которым у тебя есть разрешение.
+
+## Контрибьюторы
+
+- [@kxpka](https://github.com/kxpka) добавил поддержку SQLite и строковых сессий mtcute в [PR #2](https://github.com/madrik1337/convertorsessions/pull/2).
+- [@0xnwlpr](https://github.com/0xnwlpr) открыл [PR #1](https://github.com/madrik1337/convertorsessions/pull/1) с поддержкой отдельных файлов iOS `atomic-state`. Автор коммита — [@threefours](https://github.com/threefours).
 
 ## Дисклеймер
 
