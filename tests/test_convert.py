@@ -5,6 +5,7 @@ or simply: python tests/test_convert.py
 """
 
 import base64
+import json
 import os
 import sqlite3
 import struct
@@ -318,6 +319,53 @@ def test_ios_encrypted_postbox_option():
         json.dump(st, open(ap, "w"))
         back2 = ip.read_ios(d)
         assert back2.auth_key == ak and back2.dc_id == 5
+
+
+def test_standalone_atomic_state_file():
+    import shutil
+    from tgsessionconv import formats
+    from tgsessionconv import ios_postbox as ip
+    ak = os.urandom(256)
+    s = TelegramSession(dc_id=2, auth_key=ak, user_id=123456)
+    with tempfile.TemporaryDirectory() as d:
+        manifest = ip.write_ios(s, os.path.join(d, "ios"))
+        standalone = os.path.join(d, "atomic-state")
+        shutil.copyfile(manifest["atomic_state"], standalone)
+        assert formats.detect(standalone) == "ios"
+        back = formats.read_auto(standalone)
+        assert back.auth_key == ak and back.dc_id == 2 and back.user_id == 123456
+        with open(standalone) as f:
+            state = json.load(f)
+        state["records"] = {state["currentRecordId"]: state["records"][0]}
+        with open(standalone, "w") as f:
+            json.dump(state, f)
+        assert formats.read_auto(standalone).auth_key == ak
+
+
+def test_invalid_atomic_state():
+    from tgsessionconv import formats
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "input.json")
+        for records in ([], {}, [1], [{"id": "1"}], [{"attributes": None}],
+                        [{"attributes": [{"backupData": {}}]}]):
+            with open(path, "w") as f:
+                json.dump({"records": records}, f)
+            for read in (formats.detect, lambda path: formats.read("ios", path)):
+                try:
+                    read(path)
+                except ValueError:
+                    continue
+                raise AssertionError("invalid records accepted")
+
+
+def test_invalid_pyrogram_string():
+    for value in ("AAAA", "!" * 351, "!" * 356, "A" * 355 + "="):
+        try:
+            pyrogram_session.from_string(value)
+        except ValueError as e:
+            assert "Pyrogram string session" in str(e)
+        else:
+            raise AssertionError("invalid string accepted")
 
 
 def test_sqlcipher_lite_matches_real_engine():

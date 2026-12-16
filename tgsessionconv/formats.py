@@ -14,6 +14,7 @@ Supported formats (id -> kind):
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 
@@ -43,6 +44,22 @@ def _looks_like_sqlite(path: str) -> bool:
         return False
 
 
+def _looks_like_atomic_state(path: str) -> bool:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            obj = json.load(f)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(obj, dict) or "records" not in obj:
+        return False
+
+    from .ios_postbox import _backup_from_atomic
+    backup = _backup_from_atomic(obj)
+    if not backup or not backup.get("masterDatacenterKey"):
+        raise ValueError("no backupData auth key in atomic-state file %r" % path)
+    return True
+
+
 def detect(source: str) -> str:
     """Best-effort autodetection of an input's format."""
     if os.path.isdir(source):
@@ -66,6 +83,8 @@ def detect(source: str) -> str:
             if "takeout_id" in cols and "user_id" not in cols:
                 return "telethon"
             return "pyrogram"
+        if _looks_like_atomic_state(source):
+            return "ios"
         # otherwise treat file contents as a string session
         with open(source, "r", errors="ignore") as f:
             source = f.read().strip()
