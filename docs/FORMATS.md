@@ -152,6 +152,24 @@ print(read_tdata("out/tdata").summary())        # обратное чтение
 * **Строковая сессия** — `'1' + base64url(struct '>B{ip}sH256s')` =
   `(dc_id, упакованный_IP, port, auth_key)` (IPv4 → 4 байта, IPv6 → 16).
 
+### 1c. mtcute
+
+источник: `@mtcute/core` — `highlevel/utils/string-session.ts`, `utils/dcs.ts`,
+`storage/sqlite/repository/*`, `highlevel/storage/service/current-user.ts`.
+
+* **строковая сессия** (`exportSession()` / `importSession()`) — base64url без
+  `=` от: `uint8 version=3`, `int32 flags` (1 = есть self, 2 = test (старое),
+  4 = есть отдельный media‑dc), `bytes main_dc`, `[bytes media_dc]`,
+  `[int53 user_id, Bool is_bot]`, `bytes auth_key`. числа little‑endian, `bytes` —
+  tl‑сериализация (длина + выравнивание до 4). dc‑опция: `[2, dc_id, flags]` +
+  `string ip` + `int32 port`, flags: 1 = ipv6, 2 = media only, 4 = test.
+* **sqlite‑хранилище** (`SqliteStorage`, по умолчанию `client.session` в
+  `@mtcute/node`) — `auth_keys(dc, key)`, `key_value(key, value)` с ключами
+  `dc_main` (dc‑опция как выше) и `current_user` (`int32 1, int32 flags,
+  int53 user_id, …`, flags 1 = бот), плюс `mtcute_migrations(repo, version)`.
+  при записи создаются только эти таблицы, остальные (peers, message_refs)
+  mtcute досоздаёт сам при первом запуске.
+
 ### 2. Telegram Desktop (`tdata`)
 
 Источники: `storage/storage_account.cpp`, `storage/storage_domain.cpp`,
@@ -322,6 +340,7 @@ tgsessionconv/
   tdf.py              контейнер TDF$ (+ проверка MD5-подписи)
   pyrogram_session.py Pyrogram/Kurigram: чтение и запись (SQLite + строка)
   telethon_session.py Telethon: чтение и запись (SQLite + строка)
+  mtcute_session.py   mtcute: чтение и запись (SQLite + строка)
   tdata.py            Telegram Desktop: запись и чтение папки tdata
   nskeyedarchiver.py  NSKeyedArchiver (для iOS), сверен с Foundation
   postbox.py          PostboxEncoder + murMurHashString32 (сверен с C-эталоном)

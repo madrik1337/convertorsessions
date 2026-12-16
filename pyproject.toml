@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tgsessionconv"
 version = "1.1.0"
-description = "Self-contained, bidirectional Telegram session converter (Pyrogram/Kurigram, Telethon, Telegram Desktop tdata, Telegram-iOS), reverse-engineered from official client sources."
+description = "Self-contained, bidirectional Telegram session converter (Pyrogram/Kurigram, Telethon, mtcute, Telegram Desktop tdata, Telegram-iOS), reverse-engineered from official client sources."
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
