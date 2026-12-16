@@ -50,7 +50,14 @@ def _looks_like_atomic_state(path: str) -> bool:
             obj = json.load(f)
     except (OSError, ValueError):
         return False
-    return isinstance(obj, dict) and isinstance(obj.get("records"), (list, dict))
+    if not isinstance(obj, dict) or "records" not in obj:
+        return False
+
+    from .ios_postbox import _backup_from_atomic
+    backup = _backup_from_atomic(obj)
+    if not backup or not backup.get("masterDatacenterKey"):
+        raise ValueError("no backupData auth key in atomic-state file %r" % path)
+    return True
 
 
 def detect(source: str) -> str:
