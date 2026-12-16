@@ -21,6 +21,7 @@ import os
 import sqlite3
 
 from . import mtcute_session, pyrogram_session, telethon_session
+from .atomic_output import atomic_output
 from .model import TelegramSession
 from .tdata import read_tdata, write_tdata
 
@@ -212,8 +213,9 @@ def _write_text(dest: str, text: str, fmt: str) -> dict:
         parent = os.path.dirname(dest)
         if parent:
             os.makedirs(parent, exist_ok=True)
-    with open(dest, "w") as f:
-        f.write(text + "\n")
+    with atomic_output(dest) as tmp:
+        with open(tmp, "w") as f:
+            f.write(text + "\n")
     return {"format": fmt, "path": dest, "string": text}
 
 

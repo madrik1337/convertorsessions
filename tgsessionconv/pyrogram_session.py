@@ -20,6 +20,7 @@ import struct
 import tempfile
 import os
 
+from .atomic_output import atomic_sqlite
 from .model import PROD_DCS, TEST_DCS, TelegramSession
 
 # storage.py
@@ -166,11 +167,8 @@ def to_string(session: TelegramSession, api_id: int = None) -> str:
 
 
 def to_sqlite_file(session: TelegramSession, path: str, api_id: int = None) -> str:
-    if os.path.exists(path):
-        os.remove(path)
     addr, port = session.server_address()
-    conn = sqlite3.connect(path)
-    try:
+    with atomic_sqlite(path) as conn:
         conn.executescript(WRITE_SCHEMA)
         conn.execute("INSERT INTO version VALUES (?)", (WRITE_VERSION,))
         conn.execute(
@@ -186,7 +184,4 @@ def to_sqlite_file(session: TelegramSession, path: str, api_id: int = None) -> s
                 int(bool(session.is_bot)),
             ),
         )
-        conn.commit()
-    finally:
-        conn.close()
     return path
